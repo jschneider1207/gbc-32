@@ -98,7 +98,18 @@ exe=$(cargo build -p gbc-pc --release --target x86_64-pc-windows-gnu \
 # Run cmd.exe from a Windows cwd: from a Linux path it warns about UNC paths.
 wintemp=$(cd /mnt/c && cmd.exe /d /c 'echo %TEMP%' | tr -d '\r')
 scratch=$(mktemp -d "$(wslpath -u "$wintemp")/gbc-32-pc-XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
+# Copies a dumped save / the WAV out of the Windows scratch dir. Runs from
+# the EXIT trap, so a session ended by Ctrl+C or a killed .exe still keeps
+# a dump that was already written (it used to be deleted with the scratch).
+copy_out() {
+  if [ -n "$out" ] && [ -f "$scratch/out.sav" ]; then
+    cp "$scratch/out.sav" "$out.part" && mv "$out.part" "$out" && echo "gbc-pc.sh: save written to $out"
+  fi
+  if [ -n "$wav" ] && [ -f "$scratch/audio.wav" ]; then
+    cp "$scratch/audio.wav" "$wav.part" && mv "$wav.part" "$wav" && echo "gbc-pc.sh: audio written to $wav"
+  fi
+}
+trap 'copy_out; rm -rf "$scratch"' EXIT
 
 cp "$exe" "$scratch/gbc-pc.exe"
 args=("$cmd")
@@ -134,13 +145,5 @@ else
 fi
 code=$?
 set -e
-if [ -n "$out" ] && [ -f "$scratch/out.sav" ]; then
-  cp "$scratch/out.sav" "$out.part" && mv "$out.part" "$out"
-  echo "gbc-pc.sh: save written to $out"
-fi
-if [ -n "$wav" ] && [ -f "$scratch/audio.wav" ]; then
-  cp "$scratch/audio.wav" "$wav.part" && mv "$wav.part" "$wav"
-  echo "gbc-pc.sh: audio written to $wav"
-fi
 echo "gbc-pc.sh: exit code $code"
 exit "$code"
