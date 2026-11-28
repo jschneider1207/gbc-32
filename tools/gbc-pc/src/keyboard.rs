@@ -16,7 +16,9 @@
 //! top-level one, which `GetAncestor(.., GA_ROOTOWNER)` of the pseudo
 //! window reaches. With no console at all (`GetConsoleWindow` is null,
 //! e.g. through WSL interop with piped stdio) there is nothing to compare
-//! with, so keys are read unconditionally as before.
+//! with, so keys are read unconditionally as before; likewise for a hidden
+//! console window that nobody owns (VS Code's integrated terminal), whose
+//! focus cannot be told.
 
 use std::io;
 
@@ -25,7 +27,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_BACK, VK_DOWN, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN,
     VK_RIGHT, VK_RSHIFT, VK_UP,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOTOWNER, GetAncestor, GetForegroundWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GA_ROOTOWNER, GetAncestor, GetForegroundWindow, IsWindowVisible,
+};
 
 use crate::input::{Key, KeySet};
 use crate::play::Keyboard;
@@ -61,8 +65,17 @@ fn console_has_focus() -> bool {
         if console.is_null() {
             return true;
         }
+        let owner = GetAncestor(console, GA_ROOTOWNER);
+        // A hidden pseudo-console window that nobody owns (VS Code's
+        // integrated terminal hosts ConPTY this way, unlike Windows
+        // Terminal, which owns its pseudo window): its focus can't be
+        // told, and it is never the foreground window, so the check
+        // would drop every key, Esc included. Read keys as before.
+        if IsWindowVisible(console) == 0 && (owner.is_null() || owner == console) {
+            return true;
+        }
         let fg = GetForegroundWindow();
-        fg == console || fg == GetAncestor(console, GA_ROOTOWNER)
+        fg == console || fg == owner
     }
 }
 
