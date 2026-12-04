@@ -1,0 +1,11 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../gbc-32-hardware"
+		}
+	],
+	"settings": {}
+}
